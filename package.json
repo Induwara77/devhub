@@ -1,5 +1,5 @@
 {
-  "name": "venhub",
+  "name": "devhub",
   "version": "0.1.0",
   "private": true,
   "scripts": {
@@ -12,6 +12,7 @@
   "dependencies": {
     "@prisma/adapter-neon": "^7.10.1",
     "@prisma/client": "^7.10.1",
+    "better-auth": "^1.7.28",
     "dotenv": "^18.0.10",
     "next": "16.4.6",
     "react": "19.3.0",
