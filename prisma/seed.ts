@@ -124,17 +124,79 @@ async function main() {
     seededProjects.push(record);
   }
 
+  const collectionData = [
+    {
+      name: "Onboarding",
+      slug: "onboarding",
+      description:
+        "Day-1 setup guides, local environment checklists, and getting started with Vendora repositories.",
+      icon: "rocket",
+      sortOrder: 1,
+    },
+    {
+      name: "Company Guides",
+      slug: "company-guides",
+      description:
+        "Engineering standards, Git & PR conventions, and shared team workflows.",
+      icon: "book-open",
+      sortOrder: 2,
+    },
+    {
+      name: "Runbooks",
+      slug: "runbooks",
+      description:
+        "Deployment checklists, troubleshooting steps, and operational playbooks.",
+      icon: "terminal",
+      sortOrder: 3,
+    },
+  ];
+
+  const collections: Record<string, string> = {};
+  const seededCollections = [];
+  for (const collection of collectionData) {
+    const record = await prisma.collection.upsert({
+      where: {
+        organizationId_slug: {
+          organizationId: organization.id,
+          slug: collection.slug,
+        },
+      },
+      update: {
+        name: collection.name,
+        description: collection.description,
+        icon: collection.icon,
+        sortOrder: collection.sortOrder,
+      },
+      create: {
+        organizationId: organization.id,
+        ...collection,
+      },
+    });
+    collections[collection.slug] = record.id;
+    seededCollections.push(record);
+  }
+
   const documents = [
     {
       category: "GIT_STANDARD" as const,
       title: "Vendora Git & PR Conventions",
       slug: "git-conventions",
+      summary:
+        "Branch naming prefixes, Conventional Commit style, and the required pull request checklist.",
+      tags: ["git", "pull-requests", "standards"],
+      isPinned: true,
+      collectionId: collections["company-guides"],
       contentMd: GIT_CONVENTIONS_MD,
     },
     {
       category: "SETUP" as const,
       title: "Day-1 Local Setup Guide",
       slug: "day-1-local-setup",
+      summary:
+        "Prerequisites, repository cloning, environment setup, and running Vendora apps locally.",
+      tags: ["onboarding", "setup", "local-dev"],
+      isPinned: true,
+      collectionId: collections["onboarding"],
       contentMd: DAY_1_LOCAL_SETUP_MD,
     },
   ];
@@ -151,6 +213,10 @@ async function main() {
       update: {
         category: document.category,
         title: document.title,
+        summary: document.summary,
+        tags: document.tags,
+        isPinned: document.isPinned,
+        collectionId: document.collectionId,
         contentMd: document.contentMd,
       },
       create: {
@@ -165,6 +231,9 @@ async function main() {
   console.log(`- Organization: ${organization.name} (${organization.slug})`);
   console.log(
     `- Projects (${seededProjects.length}): ${seededProjects.map((p) => p.slug).join(", ")}`
+  );
+  console.log(
+    `- Collections (${seededCollections.length}): ${seededCollections.map((c) => c.slug).join(", ")}`
   );
   console.log(
     `- Documents (${seededDocuments.length}): ${seededDocuments.map((d) => `${d.slug} [${d.category}]`).join(", ")}`
