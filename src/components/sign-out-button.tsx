@@ -4,7 +4,13 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { authClient } from "@/lib/auth-client";
 
-export function SignOutButton() {
+export function SignOutButton({
+  fullWidth = false,
+  variant = "light",
+}: {
+  fullWidth?: boolean;
+  variant?: "light" | "sidebar";
+}) {
   const router = useRouter();
   const [isPending, setIsPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -31,14 +37,23 @@ export function SignOutButton() {
     }
   }
 
+  const buttonClasses =
+    variant === "sidebar"
+      ? "inline-flex min-h-9 items-center justify-center rounded-md border border-white/15 bg-white/8 px-3.5 py-1.5 text-sm font-medium text-white transition-colors hover:border-white/25 hover:bg-white/14 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D8B4FE] aria-disabled:cursor-not-allowed aria-disabled:opacity-65"
+      : "inline-flex min-h-9 items-center justify-center rounded-md border border-[#D4D0DE] bg-white px-3.5 py-1.5 text-sm font-medium text-[#1C152B] transition-colors hover:bg-[#F8F8FA] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#7B3FE4] aria-disabled:cursor-not-allowed aria-disabled:opacity-65";
+
   return (
-    <div className="flex flex-col items-end gap-1.5">
+    <div
+      className={
+        fullWidth ? "flex w-full flex-col gap-1.5" : "flex flex-col items-end gap-1.5"
+      }
+    >
       <button
         type="button"
         onClick={handleSignOut}
         aria-disabled={isPending}
         aria-busy={isPending}
-        className="inline-flex min-h-9 items-center justify-center rounded-md border border-zinc-300 bg-white px-3.5 py-1.5 text-sm font-medium text-zinc-900 transition-colors hover:bg-zinc-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900 aria-disabled:cursor-not-allowed aria-disabled:opacity-60 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:hover:bg-zinc-800 dark:focus-visible:outline-zinc-100"
+        className={`${buttonClasses} ${fullWidth ? "w-full" : ""}`}
       >
         {isPending ? "Signing out..." : "Sign Out"}
       </button>
@@ -46,7 +61,11 @@ export function SignOutButton() {
       {error ? (
         <p
           role="alert"
-          className="text-xs text-red-600 dark:text-red-400"
+          className={
+            variant === "sidebar"
+              ? "text-xs font-medium text-[#FCA5A5]"
+              : "text-xs font-medium text-[#B91C1C]"
+          }
         >
           {error}
         </p>
