@@ -2,25 +2,25 @@ export function DashboardHeroArt() {
   return (
     <div
       aria-hidden="true"
-      className="pointer-events-none absolute inset-y-0 right-0 hidden w-[46%] select-none overflow-hidden md:block lg:w-[44%]"
+      className="pointer-events-none absolute inset-y-0 right-0 hidden w-[44%] select-none overflow-hidden md:block lg:w-[42%] xl:w-[40%]"
     >
-      {/* Signature warm coral scalloped cloud sweeping in from the right */}
+      {/* Signature warm coral scalloped cloud sweeping flush to top, right, and bottom edges */}
       <svg
-        viewBox="0 0 420 260"
+        viewBox="0 0 460 280"
         preserveAspectRatio="none"
         className="h-full w-full"
       >
         <path
           fill="#DC6B5D"
-          d="M168,0 L420,0 L420,260 L22,260 C34,205 78,176 122,166 C92,138 86,98 106,66 C126,34 156,18 168,0 Z"
+          d="M188,0 L460,0 L460,280 L18,280 C34,218 84,186 134,174 C100,144 92,102 114,68 C136,34 172,18 188,0 Z"
         />
       </svg>
 
-      {/* Beloved deep-eggplant </> mascot peeking over ink-outlined dev window */}
+      {/* Deep-eggplant </> mascot peeking over ink-outlined dev window */}
       <svg
         viewBox="0 0 360 250"
         fill="none"
-        className="absolute right-0 bottom-0 h-full w-auto max-w-[340px]"
+        className="absolute right-0 bottom-0 h-[96%] w-auto max-w-[360px]"
       >
         {/* Subtle halftone dots */}
         <g fill="#210F37" opacity="0.18">

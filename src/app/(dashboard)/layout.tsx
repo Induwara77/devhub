@@ -4,24 +4,10 @@ import { requireOrgContext } from "@/lib/org-context";
 import { SidebarNav } from "@/components/sidebar-nav";
 import { SignOutButton } from "@/components/sign-out-button";
 import { SidebarCoralAccent } from "@/components/dashboard-art";
+import { DevHubLogoMark } from "@/components/devhub-logo";
 
 function BrandMark() {
-  return (
-    <span
-      aria-hidden="true"
-      className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#DC6B5D] text-white shadow-[0_4px_12px_rgba(220,107,93,0.35)]"
-    >
-      <svg viewBox="0 0 24 24" fill="none" className="h-5 w-5">
-        <path
-          d="M8.5 8.5L4.5 12L8.5 15.5M15.5 8.5L19.5 12L15.5 15.5M13.5 6.5L10.5 17.5"
-          stroke="currentColor"
-          strokeWidth="2.3"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-      </svg>
-    </span>
-  );
+  return <DevHubLogoMark variant="dark" size={34} />;
 }
 
 function getInitials(name: string | null | undefined, email: string): string {
@@ -206,22 +192,9 @@ export default function DashboardLayout({
       <main
         id="main-content"
         tabIndex={-1}
-        className="relative flex-1 overflow-x-hidden px-5 py-7 outline-none sm:px-8 sm:py-9 lg:px-10"
+        className="flex min-w-0 flex-1 flex-col bg-[#F8F8FA] outline-none"
       >
-        {/* Subtle decorative coral cloud silhouette in far background corner */}
-        <svg
-          aria-hidden="true"
-          viewBox="0 0 360 220"
-          fill="none"
-          className="pointer-events-none fixed top-0 right-0 hidden h-56 w-80 select-none opacity-[0.07] xl:block"
-        >
-          <path
-            fill="#DC6B5D"
-            d="M120,0 L360,0 L360,220 C295,214 252,182 232,144 C178,154 128,124 114,76 C96,52 100,18 120,0 Z"
-          />
-        </svg>
-
-        <div className="relative z-10 mx-auto w-full max-w-5xl">{children}</div>
+        {children}
       </main>
     </div>
   );

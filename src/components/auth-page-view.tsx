@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
 import { AuthForm, type AuthMode } from "@/components/auth-form";
 import { AuthIllustration } from "@/components/auth-art";
+import { DevHubLogoMark } from "@/components/devhub-logo";
 
 async function AuthGate({ initialMode }: { initialMode: AuthMode }) {
   const session = await auth.api.getSession({
@@ -49,22 +50,9 @@ export function AuthPageView({ initialMode }: { initialMode: AuthMode }) {
       <AuthIllustration />
 
       <header className="relative z-10 px-6 pt-7 sm:px-12 sm:pt-9 lg:px-16">
-        <div className="inline-flex items-center gap-2.5">
-          <span
-            aria-hidden="true"
-            className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-[#210F37] text-white shadow-xs"
-          >
-            <svg viewBox="0 0 24 24" fill="none" className="h-4.5 w-4.5">
-              <path
-                d="M8.5 8.5L4.5 12L8.5 15.5M15.5 8.5L19.5 12L15.5 15.5M13.5 6.5L10.5 17.5"
-                stroke="currentColor"
-                strokeWidth="2.2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-            </svg>
-          </span>
-          <span className="text-lg font-bold tracking-tight text-[#210F37]">
+        <div className="inline-flex items-center gap-2">
+          <DevHubLogoMark variant="light" size={38} />
+          <span className="text-xl font-bold tracking-tight text-[#210F37]">
             DevHub
           </span>
         </div>
