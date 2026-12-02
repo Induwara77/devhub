@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { requireOrgContext } from "@/lib/org-context";
+import { canAccessManagement } from "@/lib/permissions";
 import { SidebarNav } from "@/components/sidebar-nav";
 import { SignOutButton } from "@/components/sign-out-button";
 import { SidebarCoralAccent } from "@/components/dashboard-art";
@@ -24,8 +25,8 @@ async function DashboardNavigationShell() {
     await requireOrgContext();
   const displayName = user.name?.trim() || user.email;
   const initials = getInitials(user.name, user.email);
-  const isPrivilegedRole =
-    role.isSystem || role.canManageCompany || role.canManageRoles;
+  const showManagement = canAccessManagement(role);
+  const isPrivilegedRole = role.isSystem || showManagement;
 
   return (
     <>
@@ -51,7 +52,11 @@ async function DashboardNavigationShell() {
           <SignOutButton variant="sidebar" />
         </div>
         <div className="border-t border-white/10 px-4 py-2.5">
-          <SidebarNav orientation="horizontal" ariaLabel="Mobile navigation" />
+          <SidebarNav
+            orientation="horizontal"
+            ariaLabel="Mobile navigation"
+            showManagement={showManagement}
+          />
         </div>
       </header>
 
@@ -76,7 +81,11 @@ async function DashboardNavigationShell() {
           </Link>
         </div>
 
-        <SidebarNav orientation="vertical" ariaLabel="Primary" />
+        <SidebarNav
+          orientation="vertical"
+          ariaLabel="Primary"
+          showManagement={showManagement}
+        />
 
         <SidebarCoralAccent />
 

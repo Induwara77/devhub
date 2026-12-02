@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
+import { prisma } from "@/lib/prisma";
 import { AuthForm, type AuthMode } from "@/components/auth-form";
 import { AuthIllustration } from "@/components/auth-art";
 import { DevHubLogoMark } from "@/components/devhub-logo";
@@ -12,6 +13,16 @@ async function AuthGate({ initialMode }: { initialMode: AuthMode }) {
   });
 
   if (session) {
+    const membership = await prisma.membership.findFirst({
+      where: { userId: session.user.id },
+      select: { isSuspended: true },
+      orderBy: { createdAt: "asc" },
+    });
+
+    if (membership?.isSuspended) {
+      redirect("/suspended");
+    }
+
     redirect("/");
   }
 

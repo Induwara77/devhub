@@ -144,6 +144,10 @@ export const requireOrgContext = cache(async () => {
     });
   }
 
+  if (membershipRecord.isSuspended) {
+    redirect("/suspended");
+  }
+
   if (membershipRecord.companyRoleId === null || !membershipRecord.companyRole) {
     const earliestMembership = await prisma.membership.findFirst({
       where: { organizationId: membershipRecord.organizationId },
