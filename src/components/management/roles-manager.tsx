@@ -88,7 +88,7 @@ export function RolesManager({
     <section
       id="roles-permissions"
       aria-labelledby="roles-permissions-heading"
-      className="w-full flex-1 px-6 pt-6 pb-12 sm:px-10 lg:px-12"
+      className="w-full px-6 pt-6 pb-2 sm:px-10 lg:px-12"
     >
       <div className="mb-4 flex flex-wrap items-end justify-between gap-4">
         <div>

@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { Prisma } from "@/generated/prisma";
+import { provisioningAuth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { requirePermission } from "@/lib/permissions";
 import type { RolePermissionFlags } from "@/lib/permission-definitions";
@@ -14,6 +15,9 @@ export type ManagementActionResult = {
 };
 
 const GITHUB_ORG_PATTERN = /^[a-zA-Z0-9](?:[a-zA-Z0-9]|-(?=[a-zA-Z0-9])){0,38}$/;
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const MIN_PASSWORD_LENGTH = 8;
+const MAX_PASSWORD_LENGTH = 128;
 
 function getTrimmedString(formData: FormData, key: string): string {
   const value = formData.get(key);
@@ -411,4 +415,448 @@ export async function deleteCompanyRole(
     ok: true,
     message: `Deleted role "${existingRole.name}".`,
   };
+}
+
+export async function addTeamMember(
+  formData: FormData
+): Promise<ManagementActionResult> {
+  const { organization } = await requirePermission("canManageMembers");
+
+  const name = getTrimmedString(formData, "name");
+  const email = getTrimmedString(formData, "email").toLowerCase();
+  const rawPassword = formData.get("initialPassword");
+  const initialPassword = typeof rawPassword === "string" ? rawPassword : "";
+  const companyRoleId = getTrimmedString(formData, "companyRoleId");
+
+  const fieldErrors: Record<string, string> = {};
+
+  if (!name) {
+    fieldErrors.name = "Enter the employee's full name.";
+  } else if (name.length < 2) {
+    fieldErrors.name = "Name must be at least 2 characters.";
+  } else if (name.length > 100) {
+    fieldErrors.name = "Name must be 100 characters or fewer.";
+  }
+
+  if (!email) {
+    fieldErrors.email = "Enter the employee's email address.";
+  } else if (!EMAIL_PATTERN.test(email)) {
+    fieldErrors.email = "Enter a valid email address.";
+  }
+
+  if (!initialPassword) {
+    fieldErrors.initialPassword = "Enter an initial password.";
+  } else if (initialPassword.length < MIN_PASSWORD_LENGTH) {
+    fieldErrors.initialPassword = `Initial password must be at least ${MIN_PASSWORD_LENGTH} characters.`;
+  } else if (initialPassword.length > MAX_PASSWORD_LENGTH) {
+    fieldErrors.initialPassword = `Initial password must be ${MAX_PASSWORD_LENGTH} characters or fewer.`;
+  }
+
+  if (!companyRoleId) {
+    fieldErrors.companyRoleId = "Select a role for this employee.";
+  }
+
+  if (Object.keys(fieldErrors).length > 0) {
+    return {
+      ok: false,
+      error: "Please fix the highlighted fields.",
+      fieldErrors,
+    };
+  }
+
+  const targetRole = await prisma.companyRole.findFirst({
+    where: {
+      id: companyRoleId,
+      organizationId: organization.id,
+    },
+    select: {
+      id: true,
+      name: true,
+    },
+  });
+
+  if (!targetRole) {
+    return {
+      ok: false,
+      error: "Selected role was not found in this organization.",
+      fieldErrors: {
+        companyRoleId: "Select a valid role from your organization.",
+      },
+    };
+  }
+
+  const existingUser = await prisma.user.findFirst({
+    where: {
+      email: {
+        equals: email,
+        mode: "insensitive",
+      },
+    },
+    include: {
+      memberships: {
+        where: { organizationId: organization.id },
+        select: { id: true },
+      },
+      accounts: {
+        where: { providerId: "credential" },
+        select: { id: true },
+      },
+    },
+  });
+
+  if (existingUser && existingUser.memberships.length > 0) {
+    return {
+      ok: false,
+      error: "An employee with this email already belongs to your organization.",
+      fieldErrors: {
+        email: "This email is already a member of your organization.",
+      },
+    };
+  }
+
+  let userId: string;
+  let linkedExistingUser = false;
+
+  if (existingUser) {
+    userId = existingUser.id;
+    linkedExistingUser = true;
+
+    try {
+      if (existingUser.accounts.length === 0) {
+        const authContext = await provisioningAuth.$context;
+        const passwordHash = await authContext.password.hash(initialPassword);
+        await prisma.account.create({
+          data: {
+            userId: existingUser.id,
+            providerId: "credential",
+            accountId: existingUser.id,
+            password: passwordHash,
+          },
+        });
+      }
+
+      if (!existingUser.name?.trim()) {
+        await prisma.user.update({
+          where: { id: existingUser.id },
+          data: { name },
+        });
+      }
+    } catch {
+      return {
+        ok: false,
+        error:
+          "Unable to link this existing account right now. Please try again.",
+      };
+    }
+  } else {
+    try {
+      const signUpResult = await provisioningAuth.api.signUpEmail({
+        body: {
+          name,
+          email,
+          password: initialPassword,
+        },
+      });
+
+      if (!signUpResult?.user?.id) {
+        return {
+          ok: false,
+          error: "Unable to create the employee account. Please try again.",
+        };
+      }
+
+      userId = signUpResult.user.id;
+    } catch {
+      return {
+        ok: false,
+        error:
+          "Unable to create the employee account. Check the email and password and try again.",
+      };
+    }
+  }
+
+  try {
+    await prisma.membership.upsert({
+      where: {
+        organizationId_userId: {
+          organizationId: organization.id,
+          userId,
+        },
+      },
+      create: {
+        organizationId: organization.id,
+        userId,
+        companyRoleId: targetRole.id,
+        isSuspended: false,
+      },
+      update: {
+        companyRoleId: targetRole.id,
+        isSuspended: false,
+      },
+    });
+  } catch {
+    return {
+      ok: false,
+      error:
+        "Account was created, but assigning workspace membership failed. Please try again.",
+    };
+  }
+
+  revalidatePath("/management");
+
+  return {
+    ok: true,
+    message: linkedExistingUser
+      ? `Added ${name} (${email}) to ${organization.name} as ${targetRole.name}.`
+      : `Provisioned ${name} (${email}) as ${targetRole.name}.`,
+  };
+}
+
+export async function updateMemberRole(
+  membershipId: string,
+  companyRoleId: string
+): Promise<ManagementActionResult> {
+  const { organization } = await requirePermission("canManageMembers");
+
+  if (
+    typeof membershipId !== "string" ||
+    !membershipId.trim() ||
+    typeof companyRoleId !== "string" ||
+    !companyRoleId.trim()
+  ) {
+    return { ok: false, error: "Invalid member or role identifier." };
+  }
+
+  let result: ManagementActionResult;
+
+  try {
+    result = await prisma.$transaction(async (tx) => {
+      const [targetMembership, nextRole] = await Promise.all([
+        tx.membership.findFirst({
+          where: {
+            id: membershipId,
+            organizationId: organization.id,
+          },
+          include: {
+            user: {
+              select: { name: true, email: true },
+            },
+            companyRole: true,
+          },
+        }),
+        tx.companyRole.findFirst({
+          where: {
+            id: companyRoleId,
+            organizationId: organization.id,
+          },
+        }),
+      ]);
+
+      if (!targetMembership) {
+        return {
+          ok: false,
+          error: "Team member not found in this organization.",
+        };
+      }
+
+      if (!nextRole) {
+        return {
+          ok: false,
+          error: "Selected role does not belong to this organization.",
+        };
+      }
+
+      const memberLabel =
+        targetMembership.user.name?.trim() || targetMembership.user.email;
+
+      if (targetMembership.companyRoleId === nextRole.id) {
+        return {
+          ok: true,
+          message: `${memberLabel} already holds the ${nextRole.name} role.`,
+        };
+      }
+
+      const isDemotingActiveSystemOwner =
+        Boolean(targetMembership.companyRole?.isSystem) &&
+        !nextRole.isSystem &&
+        !targetMembership.isSuspended;
+
+      if (isDemotingActiveSystemOwner) {
+        const otherActiveSystemOwners = await tx.membership.count({
+          where: {
+            organizationId: organization.id,
+            id: { not: targetMembership.id },
+            isSuspended: false,
+            companyRole: { isSystem: true },
+          },
+        });
+
+        if (otherActiveSystemOwners === 0) {
+          return {
+            ok: false,
+            error: `Cannot change ${memberLabel}'s role because they are the last active ${targetMembership.companyRole?.name ?? "Owner"}. Assign another active owner first.`,
+          };
+        }
+      }
+
+      const updated = await tx.membership.updateMany({
+        where: {
+          id: targetMembership.id,
+          organizationId: organization.id,
+        },
+        data: {
+          companyRoleId: nextRole.id,
+        },
+      });
+
+      if (updated.count === 0) {
+        return {
+          ok: false,
+          error: "Team member could not be updated. Please refresh and retry.",
+        };
+      }
+
+      return {
+        ok: true,
+        message: `Updated ${memberLabel}'s role to ${nextRole.name}.`,
+      };
+    });
+  } catch {
+    return {
+      ok: false,
+      error: "Unable to update member role right now. Please try again.",
+    };
+  }
+
+  if (result.ok) {
+    revalidatePath("/management");
+    revalidatePath("/", "layout");
+  }
+
+  return result;
+}
+
+export async function toggleMemberSuspension(
+  membershipId: string,
+  nextSuspended: boolean
+): Promise<ManagementActionResult> {
+  const { organization, membership: actorMembership } =
+    await requirePermission("canManageMembers");
+
+  if (
+    typeof membershipId !== "string" ||
+    !membershipId.trim() ||
+    typeof nextSuspended !== "boolean"
+  ) {
+    return { ok: false, error: "Invalid member suspension request." };
+  }
+
+  if (nextSuspended && membershipId === actorMembership.id) {
+    return {
+      ok: false,
+      error: "You cannot suspend your own account.",
+    };
+  }
+
+  let result: ManagementActionResult;
+
+  try {
+    result = await prisma.$transaction(async (tx) => {
+      const targetMembership = await tx.membership.findFirst({
+        where: {
+          id: membershipId,
+          organizationId: organization.id,
+        },
+        include: {
+          user: {
+            select: { name: true, email: true },
+          },
+          companyRole: true,
+        },
+      });
+
+      if (!targetMembership) {
+        return {
+          ok: false,
+          error: "Team member not found in this organization.",
+        };
+      }
+
+      if (
+        nextSuspended &&
+        (targetMembership.id === actorMembership.id ||
+          targetMembership.userId === actorMembership.userId)
+      ) {
+        return {
+          ok: false,
+          error: "You cannot suspend your own account.",
+        };
+      }
+
+      const memberLabel =
+        targetMembership.user.name?.trim() || targetMembership.user.email;
+
+      if (targetMembership.isSuspended === nextSuspended) {
+        return {
+          ok: true,
+          message: nextSuspended
+            ? `${memberLabel} is already suspended.`
+            : `${memberLabel} is already active.`,
+        };
+      }
+
+      if (nextSuspended && targetMembership.companyRole?.isSystem) {
+        const otherActiveSystemOwners = await tx.membership.count({
+          where: {
+            organizationId: organization.id,
+            id: { not: targetMembership.id },
+            isSuspended: false,
+            companyRole: { isSystem: true },
+          },
+        });
+
+        if (otherActiveSystemOwners === 0) {
+          return {
+            ok: false,
+            error: `Cannot suspend ${memberLabel} because they are the last active ${targetMembership.companyRole.name}. Assign another active owner first.`,
+          };
+        }
+      }
+
+      const updated = await tx.membership.updateMany({
+        where: {
+          id: targetMembership.id,
+          organizationId: organization.id,
+        },
+        data: {
+          isSuspended: nextSuspended,
+        },
+      });
+
+      if (updated.count === 0) {
+        return {
+          ok: false,
+          error: "Member status could not be updated. Please refresh and retry.",
+        };
+      }
+
+      return {
+        ok: true,
+        message: nextSuspended
+          ? `Suspended ${memberLabel}.`
+          : `Reactivated ${memberLabel}.`,
+      };
+    });
+  } catch {
+    return {
+      ok: false,
+      error: "Unable to update member status right now. Please try again.",
+    };
+  }
+
+  if (result.ok) {
+    revalidatePath("/management");
+  }
+
+  return result;
 }

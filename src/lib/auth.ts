@@ -1,4 +1,5 @@
 import { betterAuth } from "better-auth";
+import { APIError, createAuthMiddleware } from "better-auth/api";
 import { prismaAdapter } from "better-auth/adapters/prisma";
 import { nextCookies } from "better-auth/next-js";
 import { prisma } from "@/lib/prisma";
@@ -33,5 +34,33 @@ export const auth = betterAuth({
       trustedProviders: ["github", "google"],
     },
   },
+  hooks: {
+    before: createAuthMiddleware(async (ctx) => {
+      if (ctx.path === "/sign-up/email") {
+        const membershipCount = await prisma.membership.count();
+        if (membershipCount > 0) {
+          throw new APIError("FORBIDDEN", {
+            message:
+              "Accounts are provisioned by your company administrators.",
+          });
+        }
+      }
+    }),
+  },
   plugins: [nextCookies()],
+});
+
+/**
+ * Server-only Better Auth instance for administrator employee provisioning.
+ * Sets autoSignIn: false and omits nextCookies() so signUpEmail never creates
+ * a stray session or overwrites the acting manager's session cookie.
+ */
+export const provisioningAuth = betterAuth({
+  database: prismaAdapter(prisma, {
+    provider: "postgresql",
+  }),
+  emailAndPassword: {
+    enabled: true,
+    autoSignIn: false,
+  },
 });

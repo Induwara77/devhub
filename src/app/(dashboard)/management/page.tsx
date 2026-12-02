@@ -1,16 +1,20 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { Suspense } from "react";
 import { prisma } from "@/lib/prisma";
 import { requireManagementAccess } from "@/lib/permissions";
 import { CompanyDetailsForm } from "@/components/management/company-details-form";
 import { RolesManager } from "@/components/management/roles-manager";
 import type { ManagedCompanyRole } from "@/components/management/role-form-modal";
+import {
+  TeamMembersManager,
+  type ManagedTeamMember,
+  type TeamRoleOption,
+} from "@/components/management/team-members-manager";
 
 export const metadata: Metadata = {
   title: "Management | DevHub",
   description:
-    "Manage organization details, custom roles, and workspace permissions.",
+    "Manage organization details, team members, custom roles, and workspace permissions.",
 };
 
 function ManagementHeroArt() {
@@ -81,10 +85,12 @@ function ManagementHeroArt() {
 }
 
 async function ManagementContent() {
-  const { organization, role } = await requireManagementAccess();
+  const { organization, membership, role } = await requireManagementAccess();
 
-  const [roles, memberCount] = await Promise.all([
-    role.canManageRoles
+  const needsRoles = role.canManageRoles || role.canManageMembers;
+
+  const [roles, memberships, memberCount] = await Promise.all([
+    needsRoles
       ? prisma.companyRole.findMany({
           where: { organizationId: organization.id },
           include: {
@@ -93,6 +99,28 @@ async function ManagementContent() {
             },
           },
           orderBy: [{ isSystem: "desc" }, { createdAt: "asc" }],
+        })
+      : Promise.resolve([]),
+    role.canManageMembers
+      ? prisma.membership.findMany({
+          where: { organizationId: organization.id },
+          include: {
+            user: {
+              select: {
+                id: true,
+                name: true,
+                email: true,
+              },
+            },
+            companyRole: {
+              select: {
+                id: true,
+                name: true,
+                isSystem: true,
+              },
+            },
+          },
+          orderBy: [{ isSuspended: "asc" }, { createdAt: "asc" }],
         })
       : Promise.resolve([]),
     prisma.membership.count({
@@ -115,10 +143,26 @@ async function ManagementContent() {
     memberCount: item._count.memberships,
   }));
 
-  const hasVisibleSection = role.canManageCompany || role.canManageRoles;
+  const roleOptions: TeamRoleOption[] = roles.map((item) => ({
+    id: item.id,
+    name: item.name,
+    slug: item.slug,
+    isSystem: item.isSystem,
+  }));
+
+  const managedMembers: ManagedTeamMember[] = memberships.map((item) => ({
+    id: item.id,
+    userId: item.userId,
+    name: item.user.name,
+    email: item.user.email,
+    isSuspended: item.isSuspended,
+    companyRoleId: item.companyRoleId,
+    companyRoleName: item.companyRole?.name ?? null,
+    companyRoleIsSystem: item.companyRole?.isSystem ?? false,
+  }));
 
   return (
-    <div className="flex flex-1 flex-col bg-[#F3F2F8]">
+    <div className="flex flex-1 flex-col bg-[#F3F2F8] pb-12">
       {/* Band 1: Full-bleed edge-to-edge white Management Hero */}
       <header className="relative w-full overflow-hidden bg-white px-6 py-9 sm:px-10 sm:py-11 lg:px-12">
         <ManagementHeroArt />
@@ -147,9 +191,9 @@ async function ManagementContent() {
           </h1>
 
           <p className="max-w-xl text-sm leading-relaxed text-[#575266]">
-            Configure your organization&apos;s workspace identity and define
-            custom role-based permissions across projects, knowledge base
-            guides, and restricted docs.
+            Configure your organization&apos;s workspace identity, provision
+            team members, and define custom role-based permissions across
+            DevHub.
           </p>
 
           <div className="mt-2 flex flex-wrap items-center gap-2.5">
@@ -162,7 +206,7 @@ async function ManagementContent() {
               {memberCount} {memberCount === 1 ? "Member" : "Members"}
             </span>
 
-            {role.canManageRoles ? (
+            {needsRoles ? (
               <span className="inline-flex items-center rounded-[3px] bg-[#FDF1EF] px-3 py-1.5 text-xs font-semibold tabular-nums text-[#B84537]">
                 {managedRoles.length}{" "}
                 {managedRoles.length === 1 ? "Role" : "Roles"}
@@ -181,7 +225,16 @@ async function ManagementContent() {
         />
       ) : null}
 
-      {/* Band 3: Roles & Permissions (visible/editable if role.canManageRoles) */}
+      {/* Band 3: Team Members (visible/editable if role.canManageMembers) */}
+      {role.canManageMembers ? (
+        <TeamMembersManager
+          members={managedMembers}
+          roles={roleOptions}
+          currentMembershipId={membership.id}
+        />
+      ) : null}
+
+      {/* Band 4: Roles & Permissions (visible/editable if role.canManageRoles) */}
       {role.canManageRoles ? (
         <RolesManager
           roles={managedRoles}
@@ -189,48 +242,21 @@ async function ManagementContent() {
           totalMembers={memberCount}
         />
       ) : null}
-
-      {/* Notice when user has canManageMembers only */}
-      {!hasVisibleSection ? (
-        <section className="w-full px-6 py-8 sm:px-10 lg:px-12">
-          <div className="rounded-[3px] bg-white p-7">
-            <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#6D28D9]">
-              Member Administration
-            </p>
-            <h2 className="mt-1 text-lg font-bold tracking-tight text-[#1C152B]">
-              Scoped Management Access
-            </h2>
-            <p className="mt-2 max-w-xl text-sm leading-relaxed text-[#575266]">
-              Your active role ({role.name}) includes member management access.
-              Editing company details or custom role definitions requires
-              additional company or role governance permissions.
-            </p>
-            <div className="mt-5">
-              <Link
-                href="/"
-                className="inline-flex min-h-10 items-center justify-center gap-2 rounded-[3px] bg-[#7B3FE4] px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-[#6A2FD3] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#7B3FE4]"
-              >
-                <span>Back to Overview</span>
-                <span aria-hidden="true">&rarr;</span>
-              </Link>
-            </div>
-          </div>
-        </section>
-      ) : null}
     </div>
   );
 }
 
 function ManagementFallback() {
   return (
-    <div aria-busy="true" className="flex flex-1 flex-col bg-[#F3F2F8]">
+    <div aria-busy="true" className="flex flex-1 flex-col bg-[#F3F2F8] pb-12">
       <div className="h-52 w-full bg-white px-10 py-10" />
       <div className="w-full px-10 pt-6 pb-2">
         <div className="h-64 w-full rounded-[3px] bg-white" />
       </div>
+      <div className="w-full px-10 pt-6 pb-2">
+        <div className="h-80 w-full rounded-[3px] bg-white" />
+      </div>
       <div className="grid w-full grid-cols-1 gap-4 px-10 py-6 xl:grid-cols-2">
-        <div className="h-56 rounded-[3px] bg-white" />
-        <div className="h-56 rounded-[3px] bg-white" />
         <div className="h-56 rounded-[3px] bg-white" />
         <div className="h-56 rounded-[3px] bg-white" />
       </div>

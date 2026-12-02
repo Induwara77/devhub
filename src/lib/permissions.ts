@@ -40,7 +40,7 @@ export async function requireManagementAccess() {
   const context = await requireOrgContext();
 
   if (context.membership.isSuspended) {
-    redirect("/suspended");
+    redirect("/unauthorized");
   }
 
   if (!canAccessManagement(context.role)) {
@@ -54,7 +54,7 @@ export async function requirePermission(flag: PermissionFlag) {
   const context = await requireOrgContext();
 
   if (context.membership.isSuspended) {
-    redirect("/suspended");
+    redirect("/unauthorized");
   }
 
   if (!hasPermission(context.role, flag)) {

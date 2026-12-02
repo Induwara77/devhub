@@ -48,9 +48,11 @@ function validatePassword(value: string, mode: AuthMode): string | undefined {
 export function AuthForm({
   isGoogleEnabled,
   mode = "sign-in",
+  allowPublicSignUp = true,
 }: {
   isGoogleEnabled: boolean;
   mode?: AuthMode;
+  allowPublicSignUp?: boolean;
 }) {
   const router = useRouter();
   const [name, setName] = useState("");
@@ -441,15 +443,31 @@ export function AuthForm({
         </div>
 
         <div className="mt-6 flex flex-wrap items-center justify-between gap-2 pt-1 text-sm text-[#4F4A60]">
-          <p>
-            {isSignUp ? "Already have an account?" : "Don't have an account?"}{" "}
-            <Link
-              href={isSignUp ? "/login" : "/signup"}
-              className="rounded font-medium text-[#6D28D9] transition-colors hover:text-[#5B21B6] hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#7B3FE4]"
-            >
-              {isSignUp ? "Sign in." : "Create an account."}
-            </Link>
-          </p>
+          {isSignUp ? (
+            <p>
+              Already have an account?{" "}
+              <Link
+                href="/login"
+                className="rounded font-medium text-[#6D28D9] transition-colors hover:text-[#5B21B6] hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#7B3FE4]"
+              >
+                Sign in.
+              </Link>
+            </p>
+          ) : allowPublicSignUp ? (
+            <p>
+              Don&apos;t have an account?{" "}
+              <Link
+                href="/signup"
+                className="rounded font-medium text-[#6D28D9] transition-colors hover:text-[#5B21B6] hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#7B3FE4]"
+              >
+                Create an account.
+              </Link>
+            </p>
+          ) : (
+            <p className="text-xs leading-relaxed text-[#575266]">
+              Accounts are provisioned by your company administrators.
+            </p>
+          )}
         </div>
       </div>
     </div>

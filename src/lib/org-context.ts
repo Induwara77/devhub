@@ -119,10 +119,11 @@ export const requireOrgContext = cache(async () => {
       where: { organizationId: defaultOrg.id },
     });
 
-    const defaultRole = await resolveDefaultCompanyRole(
-      defaultOrg.id,
-      memberCount === 0
-    );
+    if (memberCount > 0) {
+      redirect("/unauthorized");
+    }
+
+    const defaultRole = await resolveDefaultCompanyRole(defaultOrg.id, true);
 
     membershipRecord = await prisma.membership.upsert({
       where: {
@@ -145,7 +146,7 @@ export const requireOrgContext = cache(async () => {
   }
 
   if (membershipRecord.isSuspended) {
-    redirect("/suspended");
+    redirect("/unauthorized");
   }
 
   if (membershipRecord.companyRoleId === null || !membershipRecord.companyRole) {
