@@ -12,11 +12,6 @@ datasource db {
   provider = "postgresql"
 }
 
-enum Role {
-  ADMIN
-  MEMBER
-}
-
 enum ProjectStatus {
   ACTIVE
   MAINTENANCE
@@ -29,18 +24,24 @@ enum DocCategory {
   RUNBOOK
 }
 
+enum DocVisibility {
+  ALL_STAFF
+  RESTRICTED
+}
+
 model Organization {
-  id          String       @id @default(cuid())
+  id          String        @id @default(cuid())
   name        String
-  slug        String       @unique
+  slug        String        @unique
   githubOrg   String?
-  createdAt   DateTime     @default(now())
-  updatedAt   DateTime     @updatedAt
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
 
   memberships Membership[]
   projects    Project[]
   documents   Document[]
   collections Collection[]
+  roles       CompanyRole[]
 }
 
 model User {
@@ -106,18 +107,45 @@ model Verification {
   @@index([identifier])
 }
 
+model CompanyRole {
+  id                   String               @id @default(cuid())
+  organizationId       String
+  name                 String
+  slug                 String
+  description          String?
+  isSystem             Boolean              @default(false)
+  canManageCompany     Boolean              @default(false)
+  canManageRoles       Boolean              @default(false)
+  canManageMembers     Boolean              @default(false)
+  canManageProjects    Boolean              @default(false)
+  canManageDocs        Boolean              @default(false)
+  canViewAllRestricted Boolean              @default(false)
+  createdAt            DateTime             @default(now())
+  updatedAt            DateTime             @updatedAt
+
+  organization         Organization         @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  memberships          Membership[]
+  documentAccess       DocumentRoleAccess[]
+
+  @@unique([organizationId, slug])
+  @@index([organizationId])
+}
+
 model Membership {
   id             String       @id @default(cuid())
   organizationId String
   userId         String
-  role           Role         @default(MEMBER)
+  companyRoleId  String?
+  isSuspended    Boolean      @default(false)
   createdAt      DateTime     @default(now())
 
   organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  companyRole    CompanyRole? @relation(fields: [companyRoleId], references: [id], onDelete: SetNull)
 
   @@unique([organizationId, userId])
   @@index([userId])
+  @@index([companyRoleId])
 }
 
 model Project {
@@ -143,44 +171,58 @@ model Project {
 }
 
 model Document {
-  id             String       @id @default(cuid())
+  id             String               @id @default(cuid())
   organizationId String
   projectId      String?
   category       DocCategory
   title          String
   slug           String
-  contentMd      String       @db.Text
+  contentMd      String               @db.Text
   updatedById    String?
-  createdAt      DateTime     @default(now())
-  updatedAt      DateTime     @updatedAt
+  createdAt      DateTime             @default(now())
+  updatedAt      DateTime             @updatedAt
   collectionId   String?
   summary        String?
-  tags           String[]     @default([])
-  isPinned       Boolean      @default(false)
+  tags           String[]             @default([])
+  isPinned       Boolean              @default(false)
+  visibility     DocVisibility        @default(ALL_STAFF)
 
-  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  project        Project?     @relation(fields: [projectId], references: [id], onDelete: SetNull)
-  updatedBy      User?        @relation("DocUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
-  collection     Collection?  @relation(fields: [collectionId], references: [id], onDelete: SetNull)
+  organization   Organization         @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  project        Project?             @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  updatedBy      User?                @relation("DocUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
+  collection     Collection?          @relation(fields: [collectionId], references: [id], onDelete: SetNull)
+  roleAccess     DocumentRoleAccess[]
 
   @@unique([organizationId, slug])
   @@index([organizationId, category])
   @@index([organizationId, collectionId])
 }
 
-model Collection{
-  id String @id @default(cuid())
-  organizationId String
-  name String
-  slug String
-  description String?
-  icon String?
-  sortOrder Int @default(0)
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+model DocumentRoleAccess {
+  documentId    String
+  companyRoleId String
+  createdAt     DateTime    @default(now())
 
-  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  documents    Document[]
+  document      Document    @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  companyRole   CompanyRole @relation(fields: [companyRoleId], references: [id], onDelete: Cascade)
+
+  @@id([documentId, companyRoleId])
+  @@index([companyRoleId])
+}
+
+model Collection {
+  id             String       @id @default(cuid())
+  organizationId String
+  name           String
+  slug           String
+  description    String?
+  icon           String?
+  sortOrder      Int          @default(0)
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  documents      Document[]
 
   @@unique([organizationId, slug])
   @@index([organizationId])

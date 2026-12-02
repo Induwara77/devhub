@@ -78,6 +78,114 @@ async function main() {
     },
   });
 
+  const roleData = [
+    {
+      name: "Owner / Board",
+      slug: "owner",
+      description:
+        "Full company control, role governance, member administration, and unrestricted document access.",
+      isSystem: true,
+      canManageCompany: true,
+      canManageRoles: true,
+      canManageMembers: true,
+      canManageProjects: true,
+      canManageDocs: true,
+      canViewAllRestricted: true,
+    },
+    {
+      name: "Committee / Manager",
+      slug: "committee-manager",
+      description:
+        "Leadership role with full workspace management and unrestricted document visibility.",
+      isSystem: false,
+      canManageCompany: true,
+      canManageRoles: true,
+      canManageMembers: true,
+      canManageProjects: true,
+      canManageDocs: true,
+      canViewAllRestricted: true,
+    },
+    {
+      name: "Tech Lead",
+      slug: "tech-lead",
+      description:
+        "Manages projects, repository metadata, and engineering knowledge base guides.",
+      isSystem: false,
+      canManageCompany: false,
+      canManageRoles: false,
+      canManageMembers: false,
+      canManageProjects: true,
+      canManageDocs: true,
+      canViewAllRestricted: false,
+    },
+    {
+      name: "Employee / Developer",
+      slug: "developer",
+      description:
+        "Standard staff member with access to all-staff documentation and explicitly shared guides.",
+      isSystem: false,
+      canManageCompany: false,
+      canManageRoles: false,
+      canManageMembers: false,
+      canManageProjects: false,
+      canManageDocs: false,
+      canViewAllRestricted: false,
+    },
+    {
+      name: "Intern / Contractor",
+      slug: "intern",
+      description:
+        "Contributor with access to all-staff documentation and explicitly assigned restricted docs.",
+      isSystem: false,
+      canManageCompany: false,
+      canManageRoles: false,
+      canManageMembers: false,
+      canManageProjects: false,
+      canManageDocs: false,
+      canViewAllRestricted: false,
+    },
+  ];
+
+  const roles: Record<string, string> = {};
+  const seededRoles = [];
+  for (const role of roleData) {
+    const record = await prisma.companyRole.upsert({
+      where: {
+        organizationId_slug: {
+          organizationId: organization.id,
+          slug: role.slug,
+        },
+      },
+      update: {
+        name: role.name,
+        description: role.description,
+        isSystem: role.isSystem,
+        canManageCompany: role.canManageCompany,
+        canManageRoles: role.canManageRoles,
+        canManageMembers: role.canManageMembers,
+        canManageProjects: role.canManageProjects,
+        canManageDocs: role.canManageDocs,
+        canViewAllRestricted: role.canViewAllRestricted,
+      },
+      create: {
+        organizationId: organization.id,
+        ...role,
+      },
+    });
+    roles[role.slug] = record.id;
+    seededRoles.push(record);
+  }
+
+  const backfilledMemberships = await prisma.membership.updateMany({
+    where: {
+      organizationId: organization.id,
+      companyRoleId: null,
+    },
+    data: {
+      companyRoleId: roles["owner"],
+    },
+  });
+
   const projects = [
     {
       name: "Vendora Global Solutions Web",
@@ -229,6 +337,14 @@ async function main() {
 
   console.log("Seeded Phase 1 data:");
   console.log(`- Organization: ${organization.name} (${organization.slug})`);
+  console.log(
+    `- Roles (${seededRoles.length}): ${seededRoles.map((r) => r.slug).join(", ")}`
+  );
+  if (backfilledMemberships.count > 0) {
+    console.log(
+      `- Backfilled Memberships (${backfilledMemberships.count}) -> owner`
+    );
+  }
   console.log(
     `- Projects (${seededProjects.length}): ${seededProjects.map((p) => p.slug).join(", ")}`
   );

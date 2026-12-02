@@ -20,11 +20,12 @@ function getInitials(name: string | null | undefined, email: string): string {
 }
 
 async function DashboardNavigationShell() {
-  const { user, organization, membership, hasGithubLinked } =
+  const { user, organization, role, hasGithubLinked } =
     await requireOrgContext();
   const displayName = user.name?.trim() || user.email;
   const initials = getInitials(user.name, user.email);
-  const isAdmin = membership.role === "ADMIN";
+  const isPrivilegedRole =
+    role.isSystem || role.canManageCompany || role.canManageRoles;
 
   return (
     <>
@@ -89,33 +90,32 @@ async function DashboardNavigationShell() {
                 {initials}
               </span>
               <div className="min-w-0 flex-1">
-                <div className="flex items-center justify-between gap-1.5">
-                  <p className="truncate text-sm font-semibold text-white">
-                    {displayName}
-                  </p>
-                  <span
-                    className={
-                      isAdmin
-                        ? "inline-flex shrink-0 items-center rounded-full bg-[#DC6B5D]/25 px-2 py-0.5 text-[10px] font-semibold tracking-wide text-[#FFC4BC]"
-                        : "inline-flex shrink-0 items-center rounded-full bg-white/12 px-2 py-0.5 text-[10px] font-semibold tracking-wide text-[#D7CFE8]"
-                    }
-                  >
-                    {membership.role}
-                  </span>
-                </div>
+                <p className="truncate text-sm font-semibold text-white">
+                  {displayName}
+                </p>
                 {user.name?.trim() ? (
                   <p className="truncate text-xs text-[#B6A9D1]">{user.email}</p>
                 ) : null}
               </div>
             </div>
 
-            <div className="mt-3">
+            <div className="mt-3 flex flex-wrap items-center gap-1.5">
+              <span
+                className={
+                  isPrivilegedRole
+                    ? "inline-flex items-center rounded-full bg-[#DC6B5D]/25 px-2.5 py-0.5 text-[11px] font-semibold text-[#FFC4BC]"
+                    : "inline-flex items-center rounded-full bg-white/12 px-2.5 py-0.5 text-[11px] font-semibold text-[#D7CFE8]"
+                }
+              >
+                {role.name}
+              </span>
+
               {hasGithubLinked ? (
-                <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-400/25 bg-emerald-400/12 px-2.5 py-0.5 text-xs font-medium text-emerald-200">
+                <span className="inline-flex items-center gap-1 rounded-full border border-emerald-400/25 bg-emerald-400/12 px-2.5 py-0.5 text-[11px] font-medium text-emerald-200">
                   <svg
                     aria-hidden="true"
                     viewBox="0 0 16 16"
-                    className="h-3.5 w-3.5 shrink-0 fill-current"
+                    className="h-3 w-3 shrink-0 fill-current"
                   >
                     <path d="M13.78 4.22a.75.75 0 0 1 0 1.06l-7.25 7.25a.75.75 0 0 1-1.06 0L2.22 9.28a.751.751 0 0 1 .018-1.042.751.751 0 0 1 1.042-.018L6 10.94l6.72-6.72a.75.75 0 0 1 1.06 0Z" />
                   </svg>
@@ -126,7 +126,7 @@ async function DashboardNavigationShell() {
                   href="/settings"
                   className="inline-flex items-center gap-1 rounded text-xs font-medium text-[#FFB5AA] transition-colors hover:text-white hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D8B4FE]"
                 >
-                  <span>Connect GitHub in Settings</span>
+                  <span>Connect GitHub</span>
                   <span aria-hidden="true">&rarr;</span>
                 </Link>
               )}
